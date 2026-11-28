@@ -1,5 +1,5 @@
 {
-  "versione": "0.10.0",
+  "versione": "0.10.1",
   "data": "2026-11-28",
-  "note": "Ricette preferite (stellina) con sezione «Preferiti» nella scheda Cani e vista in sola lettura; giornate tipo (una ricetta per cane) e anteprima degli ingredienti di più giornate con confronto con la dispensa e prezzi, separata da diario e Spesa. Preferiti e giornate in «Esporta tutto». Calcoli, Crea ricetta, diario, Dispensa, Spesa e cataloghi invariati."
+  "note": "Nuova estetica «Blu e crema»: fondo crema, colore principale blu petrolio, titoli in carattere arrotondato, schede con ombra leggera e nuove icone nella barra in basso. Solo aspetto: testi, flussi, calcoli e dati invariati; colori del semaforo e viola «da verificare» invariati."
 }
