@@ -364,3 +364,15 @@ previsto (di tutto e di quello da comprare). Stesso calcolo della Spesa (`shoppi
 **Dati**: due campi nuovi, in «Esporta tutto» e «Ripristina»; mancano nei dati e nei backup di prima → vuoti. Numero di
 struttura invariato (2), come per Spesa, Dispensa e Pasti: un eventuale ritiro dell'aggiornamento li ignora senza danni.
 Calcoli, «Crea ricetta» (solo la stellina nell'intestazione), diario, Dispensa, Spesa e cataloghi invariati.
+
+## 28/11/2026 — Estetica «Blu e crema» (0.10.1)
+
+Scelta la proposta B tra due (la A «Salvia» è stata tolta dal codice). Solo aspetto: fondo crema `#F7F3EC`, colore
+principale blu petrolio `#204B66`, titoli e pulsanti in Nunito (testo normale con il carattere del telefono), schede
+con ombra leggera e angoli 16, più spazio tra le sezioni, testi piccoli 14, barra in basso con icone Ionicons (a linea,
+piene con fondino a scheda aperta). Testi, flussi, calcoli e dati invariati; colori del semaforo e viola invariati.
+**Blu e viola**: il blu proposto (`#25577F`) era distinto dal viola a vista normale (ΔE 49) ma vicino per chi ha il
+difetto del verde (ΔE 12, simulazione Machado 2009); scelto `#204B66`: ΔE 54 a vista normale, almeno 22 con tutti i
+difetti simulati, lontano anche dal verde del semaforo; test in `src/ui/__tests__/theme.test.ts`.
+**Pacchetti**: `@expo/vector-icons` e `@expo-google-fonts/nunito` (solo JavaScript e caratteri). `expo-font` fissato a
+58.0.10 (npm l'avrebbe aggiornato a 58.0.12, cambiando l'impronta): l'impronta resta quella della build installata.

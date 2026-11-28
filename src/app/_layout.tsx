@@ -4,13 +4,11 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DataProvider } from '../data/DataContext';
 import { UpdatesProvider } from '../updates/UpdatesContext';
-import { colors, headingFont, themeName } from '../ui/theme';
-
-const modern = themeName !== 'attuale';
+import { colors, headingFont } from '../ui/theme';
 
 export default function RootLayout() {
-  // Carattere dei titoli della versione B. Finché non è caricato si usa quello del telefono (niente attesa).
-  useFonts(headingFont ? { Nunito_700Bold, Nunito_800ExtraBold } : {});
+  // Carattere dei titoli (Nunito). Finché non è caricato si usa quello del telefono (niente attesa).
+  useFonts({ Nunito_700Bold, Nunito_800ExtraBold });
   return (
     <SafeAreaProvider>
       <DataProvider>
@@ -19,9 +17,9 @@ export default function RootLayout() {
             screenOptions={{
               headerBackTitle: 'Indietro',
               headerTintColor: colors.primary,
-              headerTitleStyle: headingFont ? { color: colors.text, fontFamily: headingFont } : { color: colors.text },
-              headerStyle: modern ? { backgroundColor: colors.header } : undefined,
-              headerShadowVisible: !modern,
+              headerTitleStyle: { color: colors.text, fontFamily: headingFont },
+              headerStyle: { backgroundColor: colors.header },
+              headerShadowVisible: false,
               contentStyle: { backgroundColor: colors.background },
             }}
           >

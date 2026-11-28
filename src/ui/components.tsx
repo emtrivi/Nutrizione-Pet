@@ -12,11 +12,10 @@ import {
   View,
   type KeyboardTypeOptions,
 } from 'react-native';
-import { buttonFont, cardShadow, colors, headingFont, radius, space, themeName } from './theme';
+import { buttonFont, cardShadow, colors, headingFont, radius, space } from './theme';
 
-const modern = themeName !== 'attuale';
-const heading = headingFont ? { fontFamily: headingFont, fontWeight: 'normal' as const } : {};
-const buttonText = buttonFont ? { fontFamily: buttonFont, fontWeight: 'normal' as const } : { fontWeight: '600' as const };
+const heading = { fontFamily: headingFont, fontWeight: 'normal' as const };
+const buttonText = { fontFamily: buttonFont, fontWeight: 'normal' as const };
 
 export const DISCLAIMER = 'Strumento di supporto, da validare con la nutrizionista.';
 
@@ -279,24 +278,24 @@ export function SwitchRow({
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: space.l, paddingBottom: 48, gap: modern ? space.l : space.m },
+  content: { padding: space.l, paddingBottom: 48, gap: space.l },
   padH: { paddingHorizontal: space.l, paddingTop: space.l },
   disclaimer: { backgroundColor: colors.warningBg, borderRadius: radius, paddingVertical: 8, paddingHorizontal: 12 },
   disclaimerText: { color: colors.warningText, fontSize: 13, textAlign: 'center' },
-  explain: { backgroundColor: colors.infoBg, borderRadius: radius, padding: modern ? space.l : space.m },
+  explain: { backgroundColor: colors.infoBg, borderRadius: radius, padding: space.l },
   explainText: { color: colors.infoText, fontSize: 15, lineHeight: 21 },
   notice: { borderRadius: radius, padding: space.m },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius,
-    padding: modern ? 18 : space.l,
+    padding: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: modern ? 'transparent' : colors.border,
-    gap: modern ? 10 : space.s,
-    ...(cardShadow ?? {}),
+    borderColor: 'transparent',
+    gap: 10,
+    ...cardShadow,
   },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardTitle: { fontSize: modern ? 19 : 18, fontWeight: '700', color: colors.text, ...heading },
+  cardTitle: { fontSize: 19, color: colors.text, ...heading },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -306,8 +305,8 @@ export const styles = StyleSheet.create({
   },
   rowLabel: { fontSize: 15, color: colors.text },
   rowValue: { fontSize: 15, color: colors.text, fontWeight: '600', textAlign: 'right', maxWidth: '55%' },
-  hint: { fontSize: modern ? 14 : 13, color: colors.muted, lineHeight: modern ? 20 : 18, marginTop: 2 },
-  badge: { borderRadius: modern ? 999 : 6, paddingHorizontal: modern ? 9 : 6, paddingVertical: modern ? 3 : 2, alignSelf: 'flex-start' },
+  hint: { fontSize: 14, color: colors.muted, lineHeight: 20, marginTop: 2 },
+  badge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, alignSelf: 'flex-start' },
   info: {
     width: 22,
     height: 22,
@@ -319,7 +318,7 @@ export const styles = StyleSheet.create({
     marginLeft: 6,
   },
   infoText: { color: colors.infoText, fontWeight: '700', fontSize: 13, fontStyle: 'italic' },
-  button: { borderRadius: modern ? 12 : radius, paddingVertical: modern ? 15 : 14, alignItems: 'center', justifyContent: 'center' },
+  button: { borderRadius: 12, paddingVertical: 15, alignItems: 'center', justifyContent: 'center' },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -336,9 +335,9 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: modern ? 10 : 8,
+    borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: modern ? 12 : 10,
+    paddingVertical: 12,
     fontSize: 17,
     color: colors.text,
   },
@@ -348,9 +347,9 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.card,
-    borderRadius: modern ? 999 : 8,
+    borderRadius: 999,
     paddingVertical: 8,
-    paddingHorizontal: modern ? 14 : 12,
+    paddingHorizontal: 14,
     minWidth: 44,
     alignItems: 'center',
   },
