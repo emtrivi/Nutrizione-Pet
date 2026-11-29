@@ -15,13 +15,24 @@ const ICONS: Record<TabKey, [string, string]> = {
   altro: ['settings-outline', 'settings'],
 };
 
+// La barra riserva a ogni icona uno spazio di 31 × 28 punti (iPhone). L'icona deve avere tutto lo spazio:
+// con margini attorno (0.10.1) sul telefono restavano 3 punti e il disegno appariva tagliato.
+// Il fondino della scheda aperta è uno sfondo dietro l'icona (posizione assoluta), che non le toglie spazio.
+const TAB_ICON_SIZE = 23;
+
 const icon = (key: TabKey) =>
   function TabIcon({ focused, color: tint }: { focused: boolean; color: unknown }) {
     const color = typeof tint === 'string' ? tint : colors.primary;
     const [off, on] = ICONS[key];
     return (
-      <View style={{ backgroundColor: focused ? colors.primarySoft : 'transparent', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 3 }}>
-        <Ionicons name={(focused ? on : off) as never} size={23} color={color} />
+      <View style={{ width: TAB_ICON_SIZE, height: TAB_ICON_SIZE, alignItems: 'center', justifyContent: 'center' }}>
+        {focused ? (
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', top: -4, bottom: -2, left: -15, right: -15, borderRadius: 999, backgroundColor: colors.primarySoft }}
+          />
+        ) : null}
+        <Ionicons name={(focused ? on : off) as never} size={TAB_ICON_SIZE} color={color} />
       </View>
     );
   };

@@ -66,4 +66,16 @@ describe('barra in basso', () => {
     expect(names).toHaveLength(12);
     for (const n of names) expect(glyphs[n], n).toBeDefined();
   });
+
+  it('le icone hanno tutto il loro spazio (sul telefono 31 × 28 punti): niente margini attorno all’icona', () => {
+    const src = readFileSync(join(__dirname, '..', '..', 'app', '(tabs)', '_layout.tsx'), 'utf8');
+    const tabIcon = src.slice(src.indexOf('function TabIcon'), src.indexOf('export default'));
+    const size = Number(/const TAB_ICON_SIZE = (\d+);/.exec(src)?.[1]);
+    expect(size).toBeGreaterThan(0);
+    expect(size).toBeLessThanOrEqual(25);
+    expect(tabIcon).toContain('size={TAB_ICON_SIZE}');
+    expect(tabIcon).not.toMatch(/padding/);
+    // il fondino è uno sfondo in posizione assoluta, non un contenitore che stringe l'icona
+    expect(tabIcon).toContain("position: 'absolute'");
+  });
 });
