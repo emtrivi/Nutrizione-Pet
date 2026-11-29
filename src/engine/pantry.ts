@@ -117,6 +117,10 @@ export type PantryHistoryEntry =
       remaining: number;
       /** Righe da cui è stato tolto (manca nei consumi registrati prima del 29/11/2026). */
       parts?: ConsumptionPart[];
+      /** Tolto dall'anteprima ingredienti («Togli dalla dispensa», 29/11/2026). */
+      origin?: 'anteprima';
+      /** Codice dell'operazione: la stessa conferma non si registra due volte. */
+      batch?: string;
     }
   /** Correzione di un consumo parziale già registrato (29/11/2026). */
   | { id: string; at: string; day: string; type: 'correzione'; key: string; consumoId: string; consumoDay: string; before: number; after: number };
@@ -245,6 +249,8 @@ function sanitizeHistoryEntry(e: unknown): PantryHistoryEntry | null {
       if (e.type === 'finita') return { ...base, type: 'finita', key: e.key, lotKind, amount: nonNeg(e.amount) ? e.amount : 0, packageSize: nonNeg(e.packageSize) ? e.packageSize : 0 };
       const entry: PantryHistoryEntry = { ...base, type: 'consumo', key: e.key, lotKind, consumed: nonNeg(e.consumed) ? e.consumed : 0, remaining: nonNeg(e.remaining) ? e.remaining : 0 };
       if (Array.isArray(e.parts)) entry.parts = e.parts.map(sanitizePart).filter((x): x is ConsumptionPart => x !== null);
+      if (e.origin === 'anteprima') entry.origin = 'anteprima';
+      if (typeof e.batch === 'string' && e.batch) entry.batch = e.batch;
       return entry;
     }
     case 'correzione':
@@ -857,4 +863,71 @@ export function applyPantryOrder(groups: PantryGroup[], order: string[] | null):
     .map((g, i) => ({ g, i }))
     .sort((a, b) => (pos.get(a.g.key) ?? -1) - (pos.get(b.g.key) ?? -1) || a.i - b.i)
     .map(({ g }) => g);
+}
+
+// ---------------------------------------------------------------- togliere dall'anteprima ingredienti
+
+export interface RemovalRequest {
+  key: string;
+  amount: number;
+}
+
+export interface RemovalResult {
+  pantry: PantryData;
+  /** Tolti davvero. */
+  done: RemovalRequest[];
+  /** Non tolti perché in dispensa ne risulta meno: quanto ne risulta. */
+  notEnough: { key: string; amount: number; available: number }[];
+  /** true se questa operazione era già stata registrata (secondo tocco): niente cambia. */
+  already: boolean;
+}
+
+/**
+ * «Togli dalla dispensa» dall'anteprima: per ogni ingrediente toglie la quantità indicata come un consumo fatto a
+ * mano (prima il resto aperto, poi la partita comprata per prima, poi le confezioni). Se ne risulta meno di quanto
+ * serve, QUEL ingrediente non si tocca (niente quantità negative); gli altri sì. Ogni ingrediente tolto diventa un
+ * «Consumo parziale» nello storico, correggibile come gli altri. `batch` identifica l'operazione: se è già nello
+ * storico (stessa conferma arrivata due volte) non si toglie niente. Non tocca diario e Spesa.
+ */
+export function removeFromPantry(pantry: PantryData, requests: RemovalRequest[], batch: string, newId: () => string, now: Date): RemovalResult {
+  if (pantry.history.some((e) => e.type === 'consumo' && e.batch === batch)) return { pantry, done: [], notEnough: [], already: true };
+  const at = now.toISOString();
+  const day = localDayOf(now);
+  let lots = pantry.lots;
+  const entries: PantryHistoryEntry[] = [];
+  const done: RemovalRequest[] = [];
+  const notEnough: RemovalResult['notEnough'] = [];
+  for (const r of requests) {
+    if (!(r.amount > EPS)) continue;
+    const taken = takeFromLots(lots, r.key, r.amount, [], newId, at);
+    if (!taken) {
+      notEnough.push({ key: r.key, amount: r.amount, available: lots.filter((l) => l.key === r.key).reduce((s, l) => s + lotAmount(l), 0) });
+      continue;
+    }
+    lots = taken.lots;
+    const remaining = lots.filter((l) => l.key === r.key).reduce((s, l) => s + lotAmount(l), 0);
+    entries.push({
+      id: newId(),
+      at,
+      day,
+      type: 'consumo',
+      key: r.key,
+      lotKind: taken.parts[0]?.kind ?? 'resto',
+      consumed: r.amount,
+      remaining,
+      parts: taken.parts,
+      origin: 'anteprima',
+      batch,
+    });
+    done.push(r);
+  }
+  if (entries.length === 0) return { pantry, done, notEnough, already: false };
+  return { pantry: pruneHistory({ ...withLots(pantry, lots), history: [...pantry.history, ...entries] }, now), done, notEnough, already: false };
+}
+
+/** Ultima volta (oggi) che si è tolto dalla dispensa dall'anteprima, per l'avviso «hai già tolto»; null se mai oggi. */
+export function lastRemovalToday(pantry: PantryData, now: Date): string | null {
+  const today = localDayOf(now);
+  const times = pantry.history.filter((e) => e.type === 'consumo' && e.origin === 'anteprima' && e.day === today).map((e) => e.at);
+  return times.length ? (times.sort().at(-1) as string) : null;
 }

@@ -21,6 +21,7 @@ import {
 import { Card, Explain, Hint, Notice, Screen } from '../ui/components';
 import { formatEuro, formatGrams, formatNumber } from '../ui/format';
 import { pctText } from '../ui/recipe/MealsCard';
+import { RemoveFromPantry } from '../ui/RemoveFromPantry';
 import { Stepper } from '../ui/Stepper';
 import { colors } from '../ui/theme';
 
@@ -221,6 +222,9 @@ export default function AnteprimaScreen() {
         </Card>
       ) : plans.length > 0 ? (
         <Hint>Scegli almeno una giornata con il +.</Hint>
+      ) : null}
+      {preview.days > 0 ? (
+        <RemoveFromPantry items={preview.total.items} signature={JSON.stringify(preview.total.items.map((it) => [it.key, it.amount]))} />
       ) : null}
     </Screen>
   );

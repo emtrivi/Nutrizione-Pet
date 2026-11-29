@@ -60,6 +60,9 @@ export function historyText(e: PantryHistoryEntry, catalog: Catalog): string {
     }
     case 'consumo': {
       const u = unitOf(catalog, e.key);
+      if (e.origin === 'anteprima') {
+        return `Il ${formatDay(e.day)} hai tolto ${qty(e.consumed, u)} di ${nameOf(catalog, e.key)} dall’anteprima ingredienti: ne restano ${qty(e.remaining, u)}.`;
+      }
       const where = e.lotKind === 'confezioni' ? 'dalle confezioni' : e.lotKind === 'partita' ? 'dalla partita sfusa' : 'dal resto';
       return `Il ${formatDay(e.day)} hai consumato ${qty(e.consumed, u)} di ${nameOf(catalog, e.key)} ${where}: ne restano ${qty(e.remaining, u)}.`;
     }

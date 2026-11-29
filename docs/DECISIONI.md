@@ -399,3 +399,17 @@ scheda «Pasti» (`splitRecipe`: 5 g, integratori in grammi a 1 g, capsule nel l
 righe della ricetta. L'anteprima usa ricette «virtuali» con le righe dei pasti scelti (mai salvate) e lo stesso calcolo
 della Spesa, quindi totale, ripartizione per cane, prezzo previsto e confronto con la dispensa seguono i pasti scelti.
 La scelta dei pasti non si salva (come le volte). Calcolo dei nutrienti, dati salvati e backup invariati.
+
+## 29/11/2026 — «Togli dalla dispensa» dall'anteprima ingredienti (0.10.5)
+
+In fondo all'anteprima (con almeno una volta scelta): «Togli dalla dispensa» propone la quantità totale di ogni
+ingrediente (modificabile, 0 = non togliere), poi «Conferma». Per ogni ingrediente registra un «Consumo parziale»
+(`origin: 'anteprima'`, con le righe di origine) con la data di oggi, correggibile dallo Storico come gli altri.
+**Da dove**: resto (confezione aperta), poi la partita comprata per prima (non c'è una data di scadenza: scelta
+dell'utente), poi le confezioni chiuse; una confezione aperta a metà diventa un «Resto». **Se non basta**: quell'ingrediente
+non si toglie (messaggio con quanto ne risulta e collegamento alla Dispensa), gli altri sì; mai quantità negative.
+**Doppi tocchi**: ogni conferma ha un codice (`batch`); se è già nello storico il motore non toglie niente; durante la
+conferma un blocco ignora il secondo tocco; dopo, il pulsante sparisce finché le quantità non cambiano, e un avviso dice
+se oggi si è già tolto da qui. Non scrive nel diario né nella Spesa. Gli altri punti che cambiano la dispensa restano solo
+nella scheda Dispensa (acquisti, «Confezione finita», «Consumata in parte», correzioni); il diario non la scala.
+Struttura dei dati invariata (2); backup vecchi si leggono come prima. Calcolo dei nutrienti invariato.

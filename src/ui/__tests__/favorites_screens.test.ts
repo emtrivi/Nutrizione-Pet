@@ -48,7 +48,7 @@ describe('scheda Cani: Preferiti e Giornate tipo', () => {
 
 describe('anteprima degli ingredienti', () => {
   const src = read('anteprima.tsx');
-  it('esiste, usa il calcolo condiviso e non salva niente', () => {
+  it('esiste, usa il calcolo condiviso e da sola non salva niente (solo il pannello «Togli dalla dispensa» scrive in dispensa)', () => {
     expect(existsSync(join(app, 'anteprima.tsx'))).toBe(true);
     expect(src).toContain('dayPreview(');
     for (const forbidden of ['update(', 'withShopping', 'withPantry', 'addDiaryPeriod', 'withDayPlans', 'scongel']) expect(src).not.toContain(forbidden);
@@ -65,3 +65,23 @@ describe('anteprima degli ingredienti', () => {
     expect(src).toContain('Prezzo previsto');
   });
 });
+
+describe('«Togli dalla dispensa» dall’anteprima', () => {
+  const src = readFileSync(join(__dirname, '..', 'RemoveFromPantry.tsx'), 'utf8');
+  it('scrive solo in dispensa: niente diario, niente Spesa', () => {
+    expect(src).toContain('removeFromPantry(d.pantry, requests, batch');
+    expect(src).toContain('withPantry(d, r.pantry)');
+    for (const forbidden of ['addDiaryPeriod', 'withShopping', 'diary', 'shopping']) expect(src).not.toContain(forbidden);
+  });
+  it('contro i doppi tocchi: codice dell’operazione, blocco durante la conferma, pulsante nascosto dopo', () => {
+    expect(src).toContain('busy.current');
+    expect(src).toContain('setBatch(generateId(');
+    expect(src).toContain('done.signature === signature');
+    expect(src).toContain('lastRemovalToday(');
+  });
+  it('se non basta lo dice e manda in Dispensa', () => {
+    expect(src).toContain('La quantità segnata in dispensa non basta');
+    expect(src).toContain("router.navigate('/dispensa')");
+  });
+});
+
