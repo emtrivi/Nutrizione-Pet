@@ -1,5 +1,5 @@
 {
-  "versione": "0.10.3",
+  "versione": "0.10.4",
   "data": "2026-11-29",
-  "note": "Barra in basso: le icone ora si vedono intere sul telefono (prima apparivano tagliate). Solo aspetto: funzioni, calcoli e dati invariati."
+  "note": "Anteprima ingredienti: sotto ogni ingrediente la ripartizione per cane (anche 0) e, per ogni cane, la scelta dei singoli pasti; totale, prezzo previsto e confronto con la dispensa seguono i pasti scelti. Calcoli dei nutrienti, diario, Spesa e dati invariati."
 }
