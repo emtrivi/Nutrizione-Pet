@@ -1,5 +1,5 @@
 {
-  "versione": "0.10.4",
+  "versione": "0.10.5",
   "data": "2026-11-29",
-  "note": "Anteprima ingredienti: sotto ogni ingrediente la ripartizione per cane (anche 0) e, per ogni cane, la scelta dei singoli pasti; totale, prezzo previsto e confronto con la dispensa seguono i pasti scelti. Calcoli dei nutrienti, diario, Spesa e dati invariati."
+  "note": "Anteprima ingredienti: «Togli dalla dispensa» propone le quantità (modificabili) e alla conferma registra i consumi in dispensa (prima la confezione aperta, poi la partita più vecchia); un ingrediente che non basta non si toglie. Consumi correggibili dallo Storico. Niente diario né Spesa; calcoli dei nutrienti e dati invariati."
 }
