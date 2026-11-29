@@ -29,6 +29,7 @@ export const HISTORY_LABEL: Record<PantryHistoryEntry['type'], string> = {
   modifica: 'Modifica',
   finita: 'Finita',
   consumo: 'Consumo parziale',
+  correzione: 'Correzione',
 };
 
 /** Frase di una voce dello storico. */
@@ -61,6 +62,10 @@ export function historyText(e: PantryHistoryEntry, catalog: Catalog): string {
       const u = unitOf(catalog, e.key);
       const where = e.lotKind === 'confezioni' ? 'dalle confezioni' : e.lotKind === 'partita' ? 'dalla partita sfusa' : 'dal resto';
       return `Il ${formatDay(e.day)} hai consumato ${qty(e.consumed, u)} di ${nameOf(catalog, e.key)} ${where}: ne restano ${qty(e.remaining, u)}.`;
+    }
+    case 'correzione': {
+      const u = unitOf(catalog, e.key);
+      return `Il ${formatDay(e.day)} hai corretto il consumo del ${formatDay(e.consumoDay)} di ${nameOf(catalog, e.key)}: prima ${qty(e.before, u)}, ora ${qty(e.after, u)}.`;
     }
   }
 }

@@ -15,6 +15,7 @@ import {
   applyPantryOrder,
   confirmDraft,
   consumePartial,
+  correctConsumption,
   discardDraft,
   draftAddLine,
   draftChangePackages,
@@ -62,6 +63,7 @@ const HISTORY_TONE: Record<PantryHistoryEntry['type'], 'info' | 'warning' | 'dan
   modifica: 'warning',
   finita: 'danger',
   consumo: 'grey',
+  correzione: 'warning',
 };
 
 function confirmAsk(title: string, message: string, yes: string, onYes: () => void) {
@@ -145,6 +147,8 @@ export default function DispensaScreen() {
   const [editError, setEditError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  // Correzione di un consumo parziale già registrato (dallo Storico).
+  const [fix, setFix] = useState<{ id: string; text: string; error: string | null } | null>(null);
   // Ordine delle righe (dal prodotto toccato più di recente), fissato quando si apre la scheda:
   // così una riga non salta in cima mentre la si sta usando.
   const [order, setOrder] = useState<string[] | null>(null);
@@ -545,12 +549,61 @@ export default function DispensaScreen() {
 
       <Card title="Storico">
         {history.length === 0 ? <Hint>Ancora niente: qui compaiono gli acquisti confermati, le modifiche e i consumi degli ultimi 3 mesi.</Hint> : null}
-        {history.map((e) => (
-          <View key={e.id} style={{ gap: 4, paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: colors.border, alignItems: 'flex-start' }}>
-            <Badge text={HISTORY_LABEL[e.type]} tone={HISTORY_TONE[e.type]} />
-            <Text style={{ fontSize: 15, color: colors.text }}>{historyText(e, catalog)}</Text>
-          </View>
-        ))}
+        {history.map((e) => {
+          const open = fix?.id === e.id ? fix : null;
+          const u = e.type === 'consumo' ? unitOf(e.key) : 'g';
+          const saveFix = () => {
+            if (!open || e.type !== 'consumo') return;
+            const v = parseDecimal(open.text);
+            if (typeof v !== 'number' || v < 0) return setFix({ ...open, error: `Scrivi ${u === 'capsule' ? 'le capsule' : 'i grammi'} consumati davvero (0 se non ne hai consumato).` });
+            const res = correctConsumption(pantry, e.id, v, () => generateId(new Date()), new Date());
+            if (!res.ok) {
+              return setFix({
+                ...open,
+                error:
+                  res.reason === 'non_basta'
+                    ? `In dispensa ${nameOf(e.key)} risulta ${qty(res.available, u)}: non basta per toglierne altri ${qty(res.extra, u)}. Controlla le righe della dispensa.`
+                    : 'Non riesco a correggere questo consumo.',
+              });
+            }
+            // applicata sui dati più recenti (stesso calcolo appena verificato)
+            const now = new Date();
+            update((d) => {
+              const r = correctConsumption(d.pantry, e.id, v, () => generateId(new Date()), now);
+              return r.ok ? withPantry(d, r.pantry) : d;
+            });
+            setFix(null);
+            setNotice(`Consumo corretto: ${nameOf(e.key)} da ${qty(e.consumed, u)} a ${qty(v, u)}. La dispensa è aggiornata.`);
+          };
+          return (
+            <View key={e.id} style={{ gap: 4, paddingVertical: 8, borderBottomWidth: 0.5, borderBottomColor: colors.border, alignItems: 'flex-start' }}>
+              <Badge text={HISTORY_LABEL[e.type]} tone={HISTORY_TONE[e.type]} />
+              <Text style={{ fontSize: 15, color: colors.text }}>{historyText(e, catalog)}</Text>
+              {e.type === 'consumo' && !open ? (
+                <Action
+                  title="Correggi"
+                  label={`Correggi il consumo di ${nameOf(e.key)} del ${formatDay(e.day)}`}
+                  onPress={() => setFix({ id: e.id, text: plain(e.consumed), error: null })}
+                />
+              ) : null}
+              {e.type === 'consumo' && open ? (
+                <View style={{ gap: 6, alignSelf: 'stretch' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={{ color: colors.muted }}>Consumati davvero</Text>
+                    <SmallInput value={open.text} onChangeText={(t) => setFix({ ...open, text: t, error: null })} label={`Quantità consumata davvero di ${nameOf(e.key)}`} width={100} />
+                    <Text style={{ color: colors.muted }}>{unitWord(u)}</Text>
+                  </View>
+                  <Hint>La dispensa riceve solo la differenza: se scrivi meno, la quantità torna dove era; se scrivi di più, si toglie dalla stessa riga.</Hint>
+                  {open.error ? <Text style={{ color: colors.danger, fontSize: 14 }}>{open.error}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: 16 }}>
+                    <Action title="Salva la correzione" label={`Salva la correzione di ${nameOf(e.key)}`} onPress={saveFix} />
+                    <Action title="Annulla" label="Annulla" onPress={() => setFix(null)} />
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
       </Card>
 
       <CatalogPicker

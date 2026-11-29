@@ -376,3 +376,15 @@ difetto del verde (ΔE 12, simulazione Machado 2009); scelto `#204B66`: ΔE 54 a
 difetti simulati, lontano anche dal verde del semaforo; test in `src/ui/__tests__/theme.test.ts`.
 **Pacchetti**: `@expo/vector-icons` e `@expo-google-fonts/nunito` (solo JavaScript e caratteri). `expo-font` fissato a
 58.0.10 (npm l'avrebbe aggiornato a 58.0.12, cambiando l'impronta): l'impronta resta quella della build installata.
+
+## 29/11/2026 — Correzione di un consumo parziale (0.10.2)
+
+Nello Storico della Dispensa ogni «Consumo parziale» ha «Correggi»: si scrive quanto si è consumato davvero (anche 0) e
+la dispensa riceve solo la differenza, come per la modifica di un acquisto. Il consumo ricorda ora da quali righe è
+stato tolto (`parts`, campo nuovo e facoltativo). **In meno**: la quantità torna nella stessa riga (ricreata con la sua
+data se nel frattempo era sparita); per le confezioni torna nel resto della confezione aperta e un resto pari a una
+confezione intera torna confezione. **In più**: si toglie prima dalle stesse righe, poi dal resto aperto, dalla partita
+più vecchia, dalle confezioni chiuse; se in tutto non basta la correzione è rifiutata e niente cambia. Lo storico tiene
+il consumo con la quantità corretta e aggiunge la voce «Correzione» (prima e dopo). «Finita» non si corregge da qui.
+Consumi registrati prima del 29/11/2026 (senza righe di origine): correggibili per prodotto (in meno → un «Resto»).
+Struttura dei dati invariata (2); backup vecchi si leggono come prima. Calcoli dei nutrienti invariati.
