@@ -1,5 +1,5 @@
 {
-  "versione": "0.10.2",
+  "versione": "0.10.3",
   "data": "2026-11-29",
-  "note": "Dispensa: un consumo parziale già registrato si può correggere dallo Storico («Correggi»); la dispensa riceve solo la differenza e lo storico aggiunge la voce «Correzione». «Finita» resta separata. Calcoli, diario, Spesa e cataloghi invariati."
+  "note": "Barra in basso: le icone ora si vedono intere sul telefono (prima apparivano tagliate). Solo aspetto: funzioni, calcoli e dati invariati."
 }
