@@ -6,8 +6,11 @@
 // - Anteprima degli ingredienti: giornate scelte × quante volte. Usa lo stesso calcolo della Spesa
 //   (shoppingForecast, con resa delle verdure cotte e confronto con la dispensa), senza margine.
 //   È solo da guardare: non scrive nel diario, nella Spesa o nella Dispensa e non si salva.
+// - Pasti (29/11/2026): per ogni cane si possono scegliere solo alcuni pasti (quantità della scheda «Pasti»).
+//   Il totale mostra anche la ripartizione per cane.
 
 import type { Catalog } from './catalog';
+import { mealPlanFor, splitRecipe, type DogMealPlan, type MealCount, type MealsData } from './meals';
 import { EMPTY_PANTRY, type PantryData } from './pantry';
 import type { PriceBook } from './prices';
 import type { Recipe } from './recipes';
@@ -141,26 +144,66 @@ export interface PreviewChoice {
   planId: string;
   /** Quante volte (giorni) con questa giornata. */
   times: number;
+  /**
+   * Pasti scelti per cane (29/11/2026): indici dei pasti (0 = Pasto 1). Un cane senza voce = tutti i suoi pasti;
+   * un elenco vuoto = nessun pasto di quel cane.
+   */
+  meals?: Record<string, number[]>;
 }
 
 export interface DayPreview {
-  /** Per ogni giornata scelta (times > 0): ingredienti di UN giorno, tutti i cani insieme, senza dispensa. */
-  perDay: { plan: DayPlan; times: number; forecast: ShoppingForecast; missing: DayPlanDogRow[] }[];
-  /** Tutti i giorni insieme, confrontati con la dispensa (cost = prezzo di quello che manca). */
+  /** Per ogni giornata scelta (times > 0): ingredienti di UNA volta (pasti scelti), tutti i cani insieme, senza dispensa. */
+  perDay: { plan: DayPlan; times: number; forecast: ShoppingForecast; missing: DayPlanDogRow[]; partial: boolean }[];
+  /** Tutte le volte insieme, confrontate con la dispensa (cost = prezzo di quello che manca). */
   total: ShoppingForecast;
-  /** Tutti i giorni insieme senza dispensa (cost = prezzo di tutto quello che serve). */
+  /** Tutte le volte insieme senza dispensa (cost = prezzo di tutto quello che serve). */
   totalNeeded: ShoppingForecast;
-  /** Giorni in tutto. */
+  /** Volte in tutto. */
   days: number;
 }
 
-function planLines(plan: DayPlan, times: number, dogs: Dog[], recipes: Recipe[]): ShoppingPlanLine[] {
-  return dayPlanRows(plan, dogs, recipes)
-    .filter((r) => r.recipe)
-    .map((r) => ({ id: `${plan.id}:${r.dog.id}`, dogId: r.dog.id, recipeId: (r.recipe as Recipe).id, days: times }));
+/** Pasti scelti validi per un cane con `count` pasti (null = tutti). */
+export function chosenMeals(selection: number[] | undefined, count: MealCount): number[] {
+  const all = Array.from({ length: count }, (_, i) => i);
+  if (!selection) return all;
+  return all.filter((i) => selection.includes(i));
 }
 
-/** Anteprima: giornate × volte, con lo stesso calcolo della Spesa (margine 0). Non cambia niente. */
+/**
+ * Righe di una ricetta per i soli pasti scelti: le quantità sono quelle della scheda «Pasti» (5 g, capsule nel
+ * loro pasto). Con tutti i pasti scelti sono esattamente le righe della ricetta.
+ */
+export function recipeLinesForMeals(recipe: Recipe, catalog: Catalog, plan: DogMealPlan, meals: number[]): { key: string; amount: number }[] {
+  if (meals.length >= plan.count) return recipe.lines.map((l) => ({ key: l.key, amount: l.amount }));
+  const split = splitRecipe(recipe.lines, catalog, plan);
+  const sum = new Map<string, number>();
+  for (const m of meals) for (const l of split.meals[m] ?? []) sum.set(l.key, (sum.get(l.key) ?? 0) + l.amount);
+  return recipe.lines.map((l) => ({ key: l.key, amount: Math.round((sum.get(l.key) ?? 0) * 1e6) / 1e6 }));
+}
+
+/**
+ * Ricette «virtuali» (solo per l'anteprima, mai salvate): per ogni cane della giornata, le righe dei pasti scelti.
+ * Così il calcolo resta quello della Spesa, che somma per ingrediente e per cane.
+ */
+function previewInputs(plan: DayPlan, choice: PreviewChoice, times: number, dogs: Dog[], recipes: Recipe[], catalog: Catalog, meals: MealsData) {
+  const virtual: Recipe[] = [];
+  const lines: ShoppingPlanLine[] = [];
+  let partial = false;
+  for (const r of dayPlanRows(plan, dogs, recipes)) {
+    if (!r.recipe) continue;
+    const mp = mealPlanFor(meals, r.dog.id);
+    const chosen = chosenMeals(choice.meals?.[r.dog.id], mp.count);
+    if (chosen.length < mp.count) partial = true;
+    if (chosen.length === 0) continue;
+    const id = `anteprima:${plan.id}:${r.dog.id}`;
+    const ls = recipeLinesForMeals(r.recipe, catalog, mp, chosen).map((l) => ({ ...l, fingerprint: '' }));
+    virtual.push({ ...r.recipe, id, lines: ls });
+    lines.push({ id, dogId: r.dog.id, recipeId: id, days: times });
+  }
+  return { virtual, lines, partial };
+}
+
+/** Anteprima: giornate × volte (e pasti scelti), con lo stesso calcolo della Spesa (margine 0). Non cambia niente. */
 export function dayPreview(
   choices: PreviewChoice[],
   plans: DayPlan[],
@@ -169,24 +212,36 @@ export function dayPreview(
   catalog: Catalog,
   prices: PriceBook,
   pantry: PantryData,
+  meals: MealsData = {},
 ): DayPreview {
   const chosen = choices
-    .map((c) => ({ plan: plans.find((p) => p.id === c.planId), times: Math.max(0, Math.round(c.times)) }))
-    .filter((c): c is { plan: DayPlan; times: number } => !!c.plan && c.times > 0);
+    .map((c) => ({ c, plan: plans.find((p) => p.id === c.planId), times: Math.max(0, Math.round(c.times)) }))
+    .filter((x): x is { c: PreviewChoice; plan: DayPlan; times: number } => !!x.plan && x.times > 0);
   const shopping = (lines: ShoppingPlanLine[]) => ({ horizonDays: 1, marginPct: 0, plans: lines, extras: [] });
-  const perDay = chosen.map(({ plan, times }) => ({
-    plan,
-    times,
-    forecast: shoppingForecast(shopping(planLines(plan, 1, dogs, recipes)), recipes, catalog, prices, EMPTY_PANTRY),
-    missing: dayPlanRows(plan, dogs, recipes).filter((r) => r.missing),
-  }));
-  const all = chosen.flatMap(({ plan, times }) => planLines(plan, times, dogs, recipes));
+  const perDay = chosen.map(({ c, plan, times }) => {
+    const one = previewInputs(plan, c, 1, dogs, recipes, catalog, meals);
+    return {
+      plan,
+      times,
+      forecast: shoppingForecast(shopping(one.lines), one.virtual, catalog, prices, EMPTY_PANTRY),
+      missing: dayPlanRows(plan, dogs, recipes).filter((r) => r.missing),
+      partial: one.partial,
+    };
+  });
+  const all = chosen.map(({ c, plan, times }) => previewInputs(plan, c, times, dogs, recipes, catalog, meals));
+  const virtual = all.flatMap((a) => a.virtual);
+  const lines = all.flatMap((a) => a.lines);
   return {
     perDay,
-    total: shoppingForecast(shopping(all), recipes, catalog, prices, pantry),
-    totalNeeded: shoppingForecast(shopping(all), recipes, catalog, prices, EMPTY_PANTRY),
-    days: chosen.reduce((s, c) => s + c.times, 0),
+    total: shoppingForecast(shopping(lines), virtual, catalog, prices, pantry),
+    totalNeeded: shoppingForecast(shopping(lines), virtual, catalog, prices, EMPTY_PANTRY),
+    days: chosen.reduce((s, x) => s + x.times, 0),
   };
+}
+
+/** Quantità per cane di un ingrediente, con TUTTI i cani (0 per chi non lo usa), nell'ordine dei cani. */
+export function amountsByDog(item: Pick<ShoppingForecast['items'][number], 'byDog'>, dogs: Dog[]): { dog: Dog; amount: number }[] {
+  return dogs.map((dog) => ({ dog, amount: item.byDog.filter((b) => b.dogId === dog.id).reduce((s, b) => s + b.amount, 0) }));
 }
 
 /** Nome proposto per una giornata nuova: «Giornata A», poi B, C… (la prima lettera libera). */

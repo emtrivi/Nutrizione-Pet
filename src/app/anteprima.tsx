@@ -3,18 +3,24 @@
 // Solo da guardare: non scrive nel diario, nella Spesa o nella Dispensa e non si salva.
 
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useData } from '../data/DataContext';
 import {
   RECIPE_CATEGORY_LABELS,
   VEGETABLE_COOKING_YIELD,
+  amountsByDog,
+  chosenMeals,
+  dayPlanRows,
   dayPreview,
   getCatalog,
+  mealPlanFor,
   missingCount,
+  type Dog,
   type ShoppingItem,
 } from '../engine';
 import { Card, Explain, Hint, Notice, Screen } from '../ui/components';
 import { formatEuro, formatGrams, formatNumber } from '../ui/format';
+import { pctText } from '../ui/recipe/MealsCard';
 import { Stepper } from '../ui/Stepper';
 import { colors } from '../ui/theme';
 
@@ -25,6 +31,39 @@ const dayWord = (n: number) => (n === 1 ? 'giorno' : 'giorni');
 const quantity = (it: Pick<ShoppingItem, 'unit'>, amount: number) =>
   it.unit === 'capsule' ? `${formatNumber(amount)} ${amount === 1 ? 'capsula' : 'capsule'}` : formatGrams(amount);
 
+/** «di cui Garmr 400 g, Ker 500 g, Luna 0 g»: tutti i cani, anche con 0. */
+function ByDog({ it, dogs }: { it: ShoppingItem; dogs: Dog[] }) {
+  if (dogs.length < 2) return null;
+  const parts = amountsByDog(it, dogs).map(({ dog, amount }) => `${dog.name} ${quantity(it, amount)}`);
+  return <Text style={{ fontSize: 13, color: colors.muted }}>di cui {parts.join(', ')}</Text>;
+}
+
+function MealChip({ label, selected, onPress, a11y }: { label: string; selected: boolean; onPress: () => void; a11y: string }) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={a11y}
+      onPress={onPress}
+      hitSlop={4}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingVertical: 6,
+        paddingHorizontal: 10,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: selected ? colors.primary : colors.border,
+        backgroundColor: selected ? colors.primarySoft : colors.card,
+      }}
+    >
+      <Text style={{ fontSize: 14, color: selected ? colors.primary : colors.muted }}>{selected ? '☑' : '☐'}</Text>
+      <Text style={{ fontSize: 14, color: selected ? colors.primary : colors.muted, fontWeight: selected ? '600' : '400' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function SectionHead({ items, i }: { items: ShoppingItem[]; i: number }) {
   const it = items[i] as ShoppingItem;
   if (i > 0 && items[i - 1]!.section === it.section) return null;
@@ -34,16 +73,25 @@ function SectionHead({ items, i }: { items: ShoppingItem[]; i: number }) {
 export default function AnteprimaScreen() {
   const { data } = useData();
   const [times, setTimes] = useState<Record<string, number>>({});
+  // Pasti scelti per giornata e per cane (indici; senza voce = tutti). Non si salvano.
+  const [meals, setMeals] = useState<Record<string, Record<string, number[]>>>({});
   const plans = data.dayPlans;
   const preview = dayPreview(
-    plans.map((p) => ({ planId: p.id, times: times[p.id] ?? 0 })),
+    plans.map((p) => ({ planId: p.id, times: times[p.id] ?? 0, meals: meals[p.id] })),
     plans,
     data.dogs,
     data.recipes,
     catalog,
     data.prices,
     data.pantry,
+    data.meals,
   );
+  const toggleMeal = (planId: string, dogId: string, count: 1 | 2 | 3, meal: number) =>
+    setMeals((m) => {
+      const current = chosenMeals(m[planId]?.[dogId], count);
+      const next = current.includes(meal) ? current.filter((x) => x !== meal) : [...current, meal].sort();
+      return { ...m, [planId]: { ...m[planId], [dogId]: next } };
+    });
   const needed = new Map(preview.totalNeeded.items.map((it) => [it.key, it]));
 
   return (
@@ -62,6 +110,32 @@ export default function AnteprimaScreen() {
               <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }}>{p.name}</Text>
               {missing > 0 ? <Text style={{ fontSize: 13, color: colors.warningText }}>Ricetta mancante: quel cane non è contato.</Text> : null}
               <Stepper label={`volte ${p.name}`} value={times[p.id] ?? 0} onChange={(v) => setTimes((t) => ({ ...t, [p.id]: v }))} unit={(n) => dayWord(n)} />
+              {(times[p.id] ?? 0) > 0
+                ? dayPlanRows(p, data.dogs, data.recipes)
+                    .filter((r) => r.recipe)
+                    .map(({ dog }) => {
+                      const mp = mealPlanFor(data.meals, dog.id);
+                      const chosen = chosenMeals(meals[p.id]?.[dog.id], mp.count);
+                      return (
+                        <View key={dog.id} style={{ gap: 4 }}>
+                          <Text style={{ fontSize: 14, color: colors.text }}>
+                            {dog.name}: {chosen.length === mp.count ? (mp.count === 1 ? 'il pasto del giorno' : 'tutti i pasti') : chosen.length === 0 ? 'nessun pasto (non contato)' : `${chosen.length} ${chosen.length === 1 ? 'pasto' : 'pasti'} su ${mp.count}`}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                            {Array.from({ length: mp.count }, (_, i) => (
+                              <MealChip
+                                key={i}
+                                label={mp.count === 1 ? 'Pasto 1' : `Pasto ${i + 1} · ${pctText(mp.pcts[i] ?? 0)}`}
+                                selected={chosen.includes(i)}
+                                a11y={`${p.name}, ${dog.name}: pasto ${i + 1}`}
+                                onPress={() => toggleMeal(p.id, dog.id, mp.count, i)}
+                              />
+                            ))}
+                          </View>
+                        </View>
+                      );
+                    })
+                : null}
             </View>
           );
         })}
@@ -72,10 +146,10 @@ export default function AnteprimaScreen() {
         ) : null}
       </Card>
 
-      {preview.perDay.map(({ plan, times: n, forecast, missing }) => (
-        <Card key={plan.id} title={`${plan.name} · un giorno`}>
+      {preview.perDay.map(({ plan, times: n, forecast, missing, partial }) => (
+        <Card key={plan.id} title={`${plan.name} · ${partial ? 'pasti scelti' : 'un giorno'}`}>
           <Hint>
-            Tutti i cani insieme, per un giorno (scelta {n} {n === 1 ? 'volta' : 'volte'}).
+            Tutti i cani insieme, {partial ? 'solo i pasti scelti, una volta' : 'per un giorno'} (scelta {n} {n === 1 ? 'volta' : 'volte'}).
           </Hint>
           {missing.map((m) => (
             <Notice key={m.dog.id} tone="warning">
@@ -86,9 +160,12 @@ export default function AnteprimaScreen() {
           {forecast.items.map((it, i) => (
             <View key={it.key}>
               <SectionHead items={forecast.items} i={i} />
-              <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 4 }}>
+              <View style={{ flexDirection: 'row', gap: 8, paddingTop: 4 }}>
                 <Text style={{ flex: 1, fontSize: 15, color: colors.text }}>{it.item.nameIt}</Text>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>{quantity(it, it.amount)}</Text>
+              </View>
+              <View style={{ paddingBottom: 4 }}>
+                <ByDog it={it} dogs={data.dogs} />
               </View>
             </View>
           ))}
@@ -96,7 +173,7 @@ export default function AnteprimaScreen() {
       ))}
 
       {preview.days > 0 ? (
-        <Card title={`Totale di ${preview.days} ${dayWord(preview.days)}`}>
+        <Card title={`Totale di ${preview.days} ${preview.perDay.some((d) => d.partial) ? (preview.days === 1 ? 'volta' : 'volte') : dayWord(preview.days)}`}>
           {preview.total.items.length === 0 ? <Hint>Nessun ingrediente.</Hint> : null}
           {preview.total.items.map((it, i) => {
             const cost = needed.get(it.key)?.cost ?? null;
@@ -108,6 +185,7 @@ export default function AnteprimaScreen() {
                     <Text style={{ flex: 1, fontSize: 15, color: colors.text }}>{it.item.nameIt}</Text>
                     <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }}>{quantity(it, it.amount)}</Text>
                   </View>
+                  <ByDog it={it} dogs={data.dogs} />
                   <Text style={{ fontSize: 13, color: it.toBuy > 0 ? colors.text : colors.green }}>
                     Serve {quantity(it, it.amount)}, in dispensa {quantity(it, it.inPantry)},{' '}
                     {it.toBuy > 0 ? `ne manca ${quantity(it, it.toBuy)}` : 'non manca niente'}.

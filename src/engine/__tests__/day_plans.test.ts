@@ -4,6 +4,9 @@ import { deleteRecipe, parseLocal, serializeLocal, withDayPlans, withFavoriteTog
 import { emptyPersonalData, exportBackup, parseBackup, type PersonalData } from '../backup';
 import { getCatalog } from '../bundledData';
 import {
+  amountsByDog,
+  chosenMeals,
+  recipeLinesForMeals,
   dayPlanRows,
   dayPreview,
   duplicateDayPlan,
@@ -273,5 +276,108 @@ describe('Esporta tutto / Ripristina', () => {
       expect(r.data.favorites).toEqual([]);
       expect(r.data.dayPlans).toEqual([]);
     }
+  });
+});
+
+describe('B: ripartizione per cane sotto ogni ingrediente', () => {
+  const p = dayPreview([{ planId: 'A', times: 2 }, { planId: 'B', times: 1 }], [A, B], dogs, recipes, catalog, prices, pantry);
+  const item = (k: string) => p.total.items.find((i) => i.key === k)!;
+  it('macinato 1.500 g, di cui Fido 400×2 + 300 = 1.100 g e Luna 150×2 + 100 = 400 g (stessi numeri di prima, divisi)', () => {
+    expect(amountsByDog(item(BEEF), dogs).map((x) => [x.dog.name, x.amount])).toEqual([
+      ['Fido', 1100],
+      ['Luna', 400],
+    ]);
+  });
+  it('un cane che non usa l’ingrediente compare con 0: Omegor 2 capsule, di cui Fido 2 e Luna 0', () => {
+    expect(amountsByDog(item(OMEGOR), dogs).map((x) => [x.dog.name, x.amount])).toEqual([
+      ['Fido', 2],
+      ['Luna', 0],
+    ]);
+  });
+  it('la somma per cane è sempre il totale', () => {
+    for (const it of p.total.items) expect(amountsByDog(it, dogs).reduce((s, x) => s + x.amount, 0)).toBeCloseTo(it.bowlAmount, 9);
+  });
+});
+
+describe('C: scelta dei singoli pasti per cane', () => {
+  // Fido: 2 pasti 50/50; Luna: 3 pasti uguali. Quantità come nella scheda «Pasti» (5 g, capsule intere).
+  const meals = {
+    fido: { count: 2 as const, pcts: [50, 50], capsules: {} },
+    luna: { count: 3 as const, pcts: [100 / 3, 100 / 3, 100 / 3], capsules: {} },
+  };
+  it('pasti scelti validi: senza scelta tutti; fuori dal numero di pasti si ignorano', () => {
+    expect(chosenMeals(undefined, 3)).toEqual([0, 1, 2]);
+    expect(chosenMeals([2, 0], 3)).toEqual([0, 2]);
+    expect(chosenMeals([1, 2], 1)).toEqual([]);
+  });
+  it('Fido pasto 1 di 2: macinato 200, carota 50, Omegor 1 capsula (la capsula va nel pasto 1)', () => {
+    expect(recipeLinesForMeals(FA, catalog, meals.fido, [0])).toEqual([
+      { key: BEEF, amount: 200 },
+      { key: CARROT, amount: 50 },
+      { key: OMEGOR, amount: 1 },
+    ]);
+    expect(recipeLinesForMeals(FA, catalog, meals.fido, [1])).toEqual([
+      { key: BEEF, amount: 200 },
+      { key: CARROT, amount: 50 },
+      { key: OMEGOR, amount: 0 },
+    ]);
+  });
+  it('Luna pasti 1 e 2 di 3: macinato 50 + 50 = 100, carota 20 + 15 = 35 (il resto dell’arrotondamento va sul pasto 1)', () => {
+    expect(recipeLinesForMeals(LA, catalog, meals.luna, [0, 1])).toEqual([
+      { key: BEEF, amount: 100 },
+      { key: CARROT, amount: 35 },
+    ]);
+  });
+  it('tutti i pasti scelti = la ricetta intera (anteprima uguale a prima)', () => {
+    const full = dayPreview([{ planId: 'A', times: 2 }], [A], dogs, recipes, catalog, prices, pantry);
+    const allChosen = dayPreview([{ planId: 'A', times: 2, meals: { fido: [0, 1], luna: [0, 1, 2] } }], [A], dogs, recipes, catalog, prices, pantry, meals);
+    expect(allChosen.total.items.map((i) => [i.key, i.amount])).toEqual(full.total.items.map((i) => [i.key, i.amount]));
+    expect(allChosen.perDay[0]!.partial).toBe(false);
+  });
+
+  // Giornata A × 2 con Fido solo pasto 1 e Luna pasti 1 e 2:
+  //   macinato (200 + 100) × 2 = 600 g (Fido 400, Luna 200); in dispensa 1.000 → non manca niente
+  //   carota (50 + 35) × 2 = 170 g (Fido 100, Luna 70); in dispensa 100 → ne mancano 70, crudi 70 ÷ 0,9 = 77,8 → 78 g
+  //   Omegor 1 × 2 = 2 capsule (Fido 2, Luna 0); in dispensa 0 → ne mancano 2
+  //   prezzo previsto 600 g × 8,90 €/kg = 5,34 € + 2 × 0,50 € = 1,00 € → 6,34 € (incompleto: carota senza prezzo); da comprare 1,00 €
+  const q = dayPreview([{ planId: 'A', times: 2, meals: { fido: [0], luna: [0, 1] } }], [A], dogs, recipes, catalog, prices, pantry, meals);
+  const item = (k: string) => q.total.items.find((i) => i.key === k)!;
+  it('una volta: Fido pasto 1 + Luna pasti 1 e 2 → macinato 300, carota 85, Omegor 1', () => {
+    expect(q.perDay[0]!.partial).toBe(true);
+    expect(q.perDay[0]!.forecast.items.map((i) => [i.key, i.amount])).toEqual([
+      [BEEF, 300],
+      [CARROT, 85],
+      [OMEGOR, 1],
+    ]);
+  });
+  it('totale × 2, diviso per cane', () => {
+    expect(item(BEEF)).toMatchObject({ amount: 600, inPantry: 1000, toBuy: 0 });
+    expect(item(CARROT)).toMatchObject({ amount: 170, inPantry: 100, toBuy: 70, rawEstimate: 78 });
+    expect(item(OMEGOR)).toMatchObject({ amount: 2, toBuy: 2 });
+    expect(amountsByDog(item(BEEF), dogs).map((x) => x.amount)).toEqual([400, 200]);
+    expect(amountsByDog(item(CARROT), dogs).map((x) => x.amount)).toEqual([100, 70]);
+    expect(amountsByDog(item(OMEGOR), dogs).map((x) => x.amount)).toEqual([2, 0]);
+  });
+  it('prezzo previsto e da comprare coerenti con i pasti scelti', () => {
+    expect(q.totalNeeded.total).toBeCloseTo(6.34, 10);
+    expect(q.totalNeeded.incomplete).toBe(true);
+    expect(q.total.total).toBeCloseTo(1, 10);
+  });
+  it('nessun pasto di un cane: quel cane non conta (e compare con 0)', () => {
+    const r = dayPreview([{ planId: 'A', times: 1, meals: { luna: [] } }], [A], dogs, recipes, catalog, prices, pantry, meals);
+    const beef = r.total.items.find((i) => i.key === BEEF)!;
+    expect(beef.amount).toBe(400);
+    expect(amountsByDog(beef, dogs).map((x) => x.amount)).toEqual([400, 0]);
+  });
+  it('cane con 1 pasto: «Pasto 1» è la ricetta intera; toglierlo lo esclude', () => {
+    const one = { fido: { count: 1 as const, pcts: [100], capsules: {} } };
+    expect(recipeLinesForMeals(FA, catalog, one.fido, [0]).map((l) => l.amount)).toEqual([400, 100, 1]);
+    const r = dayPreview([{ planId: 'A', times: 1, meals: { fido: [] } }], [A], dogs, recipes, catalog, prices, pantry, one);
+    expect(r.total.items.find((i) => i.key === OMEGOR)).toBeUndefined();
+  });
+  it('l’anteprima con i pasti non cambia niente (ricette, pasti salvati, dispensa)', () => {
+    const before = JSON.stringify({ recipes, meals, pantry });
+    dayPreview([{ planId: 'A', times: 3, meals: { fido: [1] } }], [A], dogs, recipes, catalog, prices, pantry, meals);
+    expect(JSON.stringify({ recipes, meals, pantry })).toBe(before);
   });
 });

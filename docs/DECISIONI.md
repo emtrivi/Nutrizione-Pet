@@ -388,3 +388,14 @@ più vecchia, dalle confezioni chiuse; se in tutto non basta la correzione è ri
 il consumo con la quantità corretta e aggiunge la voce «Correzione» (prima e dopo). «Finita» non si corregge da qui.
 Consumi registrati prima del 29/11/2026 (senza righe di origine): correggibili per prodotto (in meno → un «Resto»).
 Struttura dei dati invariata (2); backup vecchi si leggono come prima. Calcoli dei nutrienti invariati.
+
+## 29/11/2026 — Anteprima ingredienti: ripartizione per cane e scelta dei pasti (0.10.4)
+
+**B**: sotto ogni ingrediente (di ogni giornata e del totale) «di cui Garmr 400 g, Ker 500 g, Luna 0 g», con tutti i
+cani anche a 0; sono le quantità per cane che il calcolo della Spesa aveva già (`byDog`), solo mostrate.
+**C**: per ogni giornata scelta (volte > 0), per ogni cane con una ricetta, la scelta dei suoi pasti (all'inizio tutti;
+un cane con 1 pasto ha solo «Pasto 1»; nessun pasto = quel cane non conta). Le quantità di un pasto sono quelle della
+scheda «Pasti» (`splitRecipe`: 5 g, integratori in grammi a 1 g, capsule nel loro pasto); con tutti i pasti sono le
+righe della ricetta. L'anteprima usa ricette «virtuali» con le righe dei pasti scelti (mai salvate) e lo stesso calcolo
+della Spesa, quindi totale, ripartizione per cane, prezzo previsto e confronto con la dispensa seguono i pasti scelti.
+La scelta dei pasti non si salva (come le volte). Calcolo dei nutrienti, dati salvati e backup invariati.

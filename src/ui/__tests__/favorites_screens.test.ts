@@ -53,6 +53,12 @@ describe('anteprima degli ingredienti', () => {
     expect(src).toContain('dayPreview(');
     for (const forbidden of ['update(', 'withShopping', 'withPantry', 'addDiaryPeriod', 'withDayPlans', 'scongel']) expect(src).not.toContain(forbidden);
   });
+  it('sotto ogni ingrediente la ripartizione per cane (tutti i cani, anche 0) e la scelta dei pasti per cane', () => {
+    expect(src).toContain('di cui {parts.join');
+    expect(src).toContain('amountsByDog(it, dogs)');
+    expect(src).toContain('<MealChip');
+    expect(src).toContain('data.meals,');
+  });
   it('mostra «serve, in dispensa, ne manca» e il prezzo previsto', () => {
     expect(src).toContain('Serve {quantity(it, it.amount)}, in dispensa {quantity(it, it.inPantry)}');
     expect(src).toContain('ne manca');
