@@ -88,11 +88,38 @@ export interface PurchaseDraft {
   updatedAt: string;
 }
 
+/**
+ * Da quale riga è stata tolta una parte di un consumo (29/11/2026): serve per correggerlo dopo e rimettere
+ * la quantità al suo posto. Per le confezioni, `restoId` è la riga «Resto» nata dalla confezione aperta.
+ */
+export interface ConsumptionPart {
+  lotId: string;
+  kind: PantryLotKind;
+  amount: number;
+  packageSize: number;
+  day: string;
+  bought: number;
+  restoId: string | null;
+}
+
 export type PantryHistoryEntry =
   | { id: string; at: string; day: string; type: 'acquisto'; purchaseDay: string; lines: PurchaseLine[] }
   | { id: string; at: string; day: string; type: 'modifica'; purchaseDay: string; before: PurchaseLine[]; after: PurchaseLine[] }
   | { id: string; at: string; day: string; type: 'finita'; key: string; lotKind: PantryLotKind; amount: number; packageSize: number }
-  | { id: string; at: string; day: string; type: 'consumo'; key: string; lotKind: PantryLotKind; consumed: number; remaining: number };
+  | {
+      id: string;
+      at: string;
+      day: string;
+      type: 'consumo';
+      key: string;
+      lotKind: PantryLotKind;
+      consumed: number;
+      remaining: number;
+      /** Righe da cui è stato tolto (manca nei consumi registrati prima del 29/11/2026). */
+      parts?: ConsumptionPart[];
+    }
+  /** Correzione di un consumo parziale già registrato (29/11/2026). */
+  | { id: string; at: string; day: string; type: 'correzione'; key: string; consumoId: string; consumoDay: string; before: number; after: number };
 
 export interface PantryData {
   lots: PantryLot[];
@@ -190,6 +217,19 @@ function sanitizeLine(l: unknown): PurchaseLine | null {
 const sanitizeLines = (v: unknown): PurchaseLine[] => (Array.isArray(v) ? v.map(sanitizeLine).filter((l): l is PurchaseLine => l !== null) : []);
 const LOT_KINDS: PantryLotKind[] = ['confezioni', 'resto', 'partita'];
 
+function sanitizePart(p: unknown): ConsumptionPart | null {
+  if (!isObject(p) || typeof p.lotId !== 'string' || !LOT_KINDS.includes(p.kind as PantryLotKind) || !pos(p.amount)) return null;
+  return {
+    lotId: p.lotId,
+    kind: p.kind as PantryLotKind,
+    amount: p.amount,
+    packageSize: nonNeg(p.packageSize) ? p.packageSize : 0,
+    day: str(p.day),
+    bought: nonNeg(p.bought) ? p.bought : 0,
+    restoId: typeof p.restoId === 'string' ? p.restoId : null,
+  };
+}
+
 function sanitizeHistoryEntry(e: unknown): PantryHistoryEntry | null {
   if (!isObject(e) || typeof e.id !== 'string' || typeof e.day !== 'string') return null;
   const base = { id: e.id, at: str(e.at), day: e.day };
@@ -203,8 +243,13 @@ function sanitizeHistoryEntry(e: unknown): PantryHistoryEntry | null {
       if (typeof e.key !== 'string') return null;
       const lotKind = LOT_KINDS.includes(e.lotKind as PantryLotKind) ? (e.lotKind as PantryLotKind) : 'resto';
       if (e.type === 'finita') return { ...base, type: 'finita', key: e.key, lotKind, amount: nonNeg(e.amount) ? e.amount : 0, packageSize: nonNeg(e.packageSize) ? e.packageSize : 0 };
-      return { ...base, type: 'consumo', key: e.key, lotKind, consumed: nonNeg(e.consumed) ? e.consumed : 0, remaining: nonNeg(e.remaining) ? e.remaining : 0 };
+      const entry: PantryHistoryEntry = { ...base, type: 'consumo', key: e.key, lotKind, consumed: nonNeg(e.consumed) ? e.consumed : 0, remaining: nonNeg(e.remaining) ? e.remaining : 0 };
+      if (Array.isArray(e.parts)) entry.parts = e.parts.map(sanitizePart).filter((x): x is ConsumptionPart => x !== null);
+      return entry;
     }
+    case 'correzione':
+      if (typeof e.key !== 'string' || typeof e.consumoId !== 'string') return null;
+      return { ...base, type: 'correzione', key: e.key, consumoId: e.consumoId, consumoDay: str(e.consumoDay), before: nonNeg(e.before) ? e.before : 0, after: nonNeg(e.after) ? e.after : 0 };
     default:
       return null;
   }
@@ -566,7 +611,160 @@ export function consumePartial(
       else if (v.remaining > EPS) lots.push({ ...l, amount: v.remaining, updatedAt: at });
     }
   }
-  return record(withLots(pantry, lots), { id: ids.history, at, day, type: 'consumo', key: lot.key, lotKind: lot.kind, consumed: v.consumed, remaining: v.remaining }, now);
+  const restoMade = lot.kind === 'confezioni' && lots.some((l) => l.id === ids.resto);
+  const parts: ConsumptionPart[] = [
+    { lotId: lot.id, kind: lot.kind, amount: v.consumed, packageSize: lot.packageSize, day: lot.day, bought: lot.bought, restoId: restoMade ? ids.resto : null },
+  ];
+  return record(
+    withLots(pantry, lots),
+    { id: ids.history, at, day, type: 'consumo', key: lot.key, lotKind: lot.kind, consumed: v.consumed, remaining: v.remaining, parts },
+    now,
+  );
+}
+
+// ---------------------------------------------------------------- togliere e rimettere (correzioni, anteprima)
+
+const KIND_TAKE_ORDER: Record<PantryLotKind, number> = { resto: 0, partita: 1, confezioni: 2 };
+
+/**
+ * Toglie `need` di un prodotto dalle righe: prima quelle indicate in `prefer` (nell'ordine), poi la confezione
+ * già aperta (resto), poi la partita più vecchia, poi le confezioni chiuse (una confezione aperta a metà diventa
+ * un «Resto»). Se in tutto non basta: null e niente cambia.
+ */
+export function takeFromLots(
+  lots: PantryLot[],
+  key: string,
+  need: number,
+  prefer: string[],
+  newId: () => string,
+  at: string,
+): { lots: PantryLot[]; parts: ConsumptionPart[] } | null {
+  const available = lots.filter((l) => l.key === key).reduce((s, l) => s + lotAmount(l), 0);
+  if (!(need > EPS) || available + EPS < need) return null;
+  const rank = (l: PantryLot) => {
+    const i = prefer.indexOf(l.id);
+    return i >= 0 ? i : prefer.length;
+  };
+  const order = lots
+    .filter((l) => l.key === key)
+    .sort((a, b) => rank(a) - rank(b) || KIND_TAKE_ORDER[a.kind] - KIND_TAKE_ORDER[b.kind] || a.day.localeCompare(b.day) || a.id.localeCompare(b.id))
+    .map((l) => l.id);
+  let out = [...lots];
+  const parts: ConsumptionPart[] = [];
+  let left = need;
+  for (const id of order) {
+    if (left <= EPS) break;
+    const lot = out.find((l) => l.id === id) as PantryLot;
+    if (lot.kind === 'confezioni') {
+      let packages = lot.packages;
+      let taken = 0;
+      let restoId: string | null = null;
+      const added: PantryLot[] = [];
+      while (left > EPS && packages > 0) {
+        packages--;
+        if (left >= lot.packageSize - EPS) {
+          left -= lot.packageSize;
+          taken += lot.packageSize;
+        } else {
+          restoId = newId();
+          added.push({ id: restoId, key, kind: 'resto', packages: 0, packageSize: 0, amount: lot.packageSize - left, bought: 0, day: at.slice(0, 10), updatedAt: at });
+          taken += left;
+          left = 0;
+        }
+      }
+      out = out.flatMap((l) => (l.id !== id ? [l] : packages > 0 ? [{ ...l, packages, updatedAt: at }] : []));
+      out.push(...added);
+      parts.push({ lotId: lot.id, kind: 'confezioni', amount: taken, packageSize: lot.packageSize, day: lot.day, bought: 0, restoId });
+    } else {
+      const take = Math.min(lot.amount, left);
+      left -= take;
+      const rest = lot.amount - take;
+      out = out.flatMap((l) => (l.id !== id ? [l] : rest > EPS ? [{ ...l, amount: rest, updatedAt: at }] : []));
+      parts.push({ lotId: lot.id, kind: lot.kind, amount: take, packageSize: 0, day: lot.day, bought: lot.bought, restoId: null });
+    }
+  }
+  return { lots: out, parts };
+}
+
+/** Rimette `g` al posto da cui era stato tolto (la riga, se c'è ancora; altrimenti la si ricrea). */
+function giveBackPart(lots: PantryLot[], key: string, part: ConsumptionPart, g: number, newId: () => string, at: string): PantryLot[] {
+  let out = [...lots];
+  if (part.kind !== 'confezioni') {
+    const i = out.findIndex((l) => l.id === part.lotId);
+    if (i >= 0) out[i] = { ...(out[i] as PantryLot), amount: (out[i] as PantryLot).amount + g, updatedAt: at };
+    else out.push({ id: part.lotId, key, kind: part.kind, packages: 0, packageSize: 0, amount: g, bought: part.kind === 'partita' ? part.bought : 0, day: part.day, updatedAt: at });
+    return out;
+  }
+  // confezioni: la quantità torna nel resto della confezione aperta; un resto da una confezione intera torna confezione
+  const restoId = part.restoId ?? newId();
+  const r = out.findIndex((l) => l.id === restoId);
+  let resto = (r >= 0 ? (out[r] as PantryLot).amount : 0) + g;
+  const whole = part.packageSize > 0 ? Math.floor(resto / part.packageSize + EPS) : 0;
+  resto -= whole * part.packageSize;
+  if (whole > 0) {
+    const c = out.findIndex((l) => l.id === part.lotId || (l.key === key && l.kind === 'confezioni' && sameSize(l.packageSize, part.packageSize)));
+    if (c >= 0) out[c] = { ...(out[c] as PantryLot), packages: (out[c] as PantryLot).packages + whole, updatedAt: at };
+    else out.push({ id: part.lotId, key, kind: 'confezioni', packages: whole, packageSize: part.packageSize, amount: 0, bought: 0, day: part.day, updatedAt: at });
+  }
+  out = out.filter((l) => l.id !== restoId);
+  if (resto > EPS) out.push({ id: restoId, key, kind: 'resto', packages: 0, packageSize: 0, amount: resto, bought: 0, day: at.slice(0, 10), updatedAt: at });
+  return out;
+}
+
+export type CorrectionResult =
+  | { ok: true; pantry: PantryData }
+  | { ok: false; reason: 'non_trovato' | 'non_valido' }
+  /** In dispensa non basta: quanto ne risulta e quanto servirebbe togliere in più. */
+  | { ok: false; reason: 'non_basta'; available: number; extra: number };
+
+/**
+ * Correzione di un consumo parziale già registrato: la nuova quantità consumata sostituisce quella di prima e la
+ * dispensa riceve solo la differenza. In meno: torna da dove era stata tolta. In più: si toglie prima dalle stesse
+ * righe, poi come sempre (resto, partita più vecchia, confezioni). Se non basta, niente cambia.
+ * Lo storico tiene il consumo con la quantità corretta e aggiunge la voce «correzione» (prima e dopo).
+ * I consumi registrati prima del 29/11/2026 non sanno da quale riga venivano: si correggono per prodotto.
+ */
+export function correctConsumption(pantry: PantryData, consumoId: string, newConsumed: number, newId: () => string, now: Date): CorrectionResult {
+  const entry = pantry.history.find((e) => e.id === consumoId);
+  if (!entry || entry.type !== 'consumo') return { ok: false, reason: 'non_trovato' };
+  if (!nonNeg(newConsumed)) return { ok: false, reason: 'non_valido' };
+  const delta = newConsumed - entry.consumed;
+  if (Math.abs(delta) <= EPS) return { ok: true, pantry };
+  const at = now.toISOString();
+  let lots = pantry.lots;
+  let parts = (entry.parts ?? []).map((p) => ({ ...p }));
+  if (delta > 0) {
+    const prefer = [...parts].reverse().flatMap((p) => (p.restoId ? [p.restoId, p.lotId] : [p.lotId]));
+    const taken = takeFromLots(lots, entry.key, delta, prefer, newId, at);
+    if (!taken) return { ok: false, reason: 'non_basta', available: pantryAmount(pantry, entry.key), extra: delta };
+    lots = taken.lots;
+    parts = [...parts, ...taken.parts];
+  } else {
+    let g = -delta;
+    for (let i = parts.length - 1; i >= 0 && g > EPS; i--) {
+      const p = parts[i] as ConsumptionPart;
+      const back = Math.min(p.amount, g);
+      lots = giveBackPart(lots, entry.key, p, back, newId, at);
+      p.amount -= back;
+      g -= back;
+    }
+    parts = parts.filter((p) => p.amount > EPS);
+    if (g > EPS) {
+      // consumo di prima, senza righe: torna in un «Resto» del prodotto
+      const r = [...lots].reverse().find((l) => l.key === entry.key && l.kind === 'resto');
+      lots = r ? lots.map((l) => (l.id === r.id ? { ...l, amount: l.amount + g, updatedAt: at } : l)) : [...lots, { id: newId(), key: entry.key, kind: 'resto', packages: 0, packageSize: 0, amount: g, bought: 0, day: localDayOf(now), updatedAt: at }];
+    }
+  }
+  const corrected: PantryHistoryEntry = { ...entry, consumed: newConsumed, remaining: Math.max(0, entry.remaining - delta), parts };
+  const history = pantry.history.map((e) => (e.id === consumoId ? corrected : e));
+  return {
+    ok: true,
+    pantry: record(
+      withLots({ ...pantry, history }, lots),
+      { id: newId(), at, day: localDayOf(now), type: 'correzione', key: entry.key, consumoId, consumoDay: entry.day, before: entry.consumed, after: newConsumed },
+      now,
+    ),
+  };
 }
 
 // ---------------------------------------------------------------- calcoli e liste
