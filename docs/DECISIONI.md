@@ -413,3 +413,14 @@ conferma un blocco ignora il secondo tocco; dopo, il pulsante sparisce finché l
 se oggi si è già tolto da qui. Non scrive nel diario né nella Spesa. Gli altri punti che cambiano la dispensa restano solo
 nella scheda Dispensa (acquisti, «Confezione finita», «Consumata in parte», correzioni); il diario non la scala.
 Struttura dei dati invariata (2); backup vecchi si leggono come prima. Calcolo dei nutrienti invariato.
+
+## 30/11/2026 — Pasti: quantità piccole divise al grammo (0.10.6)
+
+Per gli alimenti con meno di 30 g al giorno (`SMALL_AMOUNT_G`) e per gli integratori in grammi, la divisione tra i pasti
+è al grammo intero secondo le percentuali (`splitGrams`, metodo dei resti più grandi): ogni pasto la sua parte per
+difetto, i grammi che avanzano uno ciascuno ai pasti con la parte decimale più grande, a parità al primo; un avanzo
+sotto il grammo (totali con decimali) al pasto più sotto la sua parte esatta. Es. 15 g al 50/50 → 8 + 7 (prima 10 + 5);
+13 g → 7 + 6; 20 g in 3 pasti → 7 + 7 + 6. Dai 30 g in su invariato (5 g, resto sul pasto più grande). Gli integratori
+in grammi erano già al grammo con la regola vecchia (7,5 g → 3,5 + 4): ora seguono la stessa regola (4 + 3,5).
+Capsule invariate. La somma dei pasti è sempre il totale; ricette, nutrienti e dati salvati invariati. Un'unica funzione
+(`splitRecipe`) serve scheda Pasti, vista in sola lettura, PDF, anteprima ingredienti e giornate tipo.

@@ -77,14 +77,15 @@ describe('arrotondamento ai 5 g senza perdere grammi', () => {
     expect(splitAmount(12, [50, 50], 5)).toEqual([7, 5]);
     expect(splitAmount(3, [50, 50], 5)).toEqual([3, 0]);
   });
-  it('integratori in grammi a 1 g: farina d’ossa 7,5 g in 2 pasti → 3,5 + 4', () => {
+  it('integratori in grammi a 1 g: farina d’ossa 7,5 g in 2 pasti → 4 + 3,5 (dal 30/11/2026: il grammo in più al pasto 1, il mezzo grammo al pasto 2)', () => {
     const s = splitRecipe(lines, catalog, plan(2));
-    expect(amountIn(s.meals[0], 'supplement:bone_meal')).toBe(3.5);
-    expect(amountIn(s.meals[1], 'supplement:bone_meal')).toBe(4);
+    expect(amountIn(s.meals[0], 'supplement:bone_meal')).toBe(4);
+    expect(amountIn(s.meals[1], 'supplement:bone_meal')).toBe(3.5);
   });
-  it('alimenti in ogni pasto (tranne quello col resto) sono multipli di 5 g', () => {
+  it('alimenti da 30 g al giorno in su: in ogni pasto (tranne quello col resto) multipli di 5 g', () => {
     const s = splitRecipe(lines, catalog, plan(3, [50, 30, 20]));
-    for (const meal of s.meals.slice(1)) for (const l of meal) if (l.key.startsWith('food:')) expect(l.amount % 5).toBe(0);
+    const big = new Set(lines.filter((l) => l.key.startsWith('food:') && l.amount >= 30).map((l) => l.key));
+    for (const meal of s.meals.slice(1)) for (const l of meal) if (big.has(l.key)) expect(l.amount % 5).toBe(0);
   });
 });
 

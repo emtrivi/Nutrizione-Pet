@@ -205,7 +205,7 @@ function mealsSection(input: RecipeReportInput): string {
     .join('');
   return `<h2>Pasti</h2>
 <table class="grid"><thead><tr><th>Ingrediente</th>${head}</tr></thead><tbody>${rows}</tbody></table>
-<p class="note">${m.count} pasti al giorno. Alimenti arrotondati ai 5 g, integratori in grammi a 1 g; il resto dell’arrotondamento va sul pasto più grande, quindi la somma dei pasti è il totale del giorno. Le capsule non si dividono: sono nel pasto indicato.</p>`;
+<p class="note">${m.count} pasti al giorno. Alimenti arrotondati ai 5 g (il resto va sul pasto più grande); alimenti sotto i 30 g al giorno e integratori in grammi al grammo intero, secondo le percentuali. La somma dei pasti è sempre il totale del giorno. Le capsule non si dividono: sono nel pasto indicato.</p>`;
 }
 
 function limitsText(v: NutrientView): { min: string; max: string } {

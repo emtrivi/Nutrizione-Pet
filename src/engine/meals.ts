@@ -2,8 +2,12 @@
 // Solo una vista per pesare: non cambia la ricetta, i calcoli, il diario, la Spesa o la Dispensa.
 //
 // - Numero di pasti e percentuali si ricordano per ogni cane (di partenza 1 pasto).
-// - Alimenti arrotondati ai 5 g, integratori in grammi a 1 g. Il resto dell'arrotondamento va sul pasto
-//   con la percentuale più alta (il primo, a parità): la somma dei pasti è SEMPRE il totale della ricetta.
+// - Alimenti da 30 g al giorno in su arrotondati ai 5 g: il resto dell'arrotondamento va sul pasto con la
+//   percentuale più alta (il primo, a parità).
+// - Alimenti sotto i 30 g al giorno e integratori in grammi (30/11/2026): al grammo intero, secondo le percentuali
+//   (ogni pasto la sua parte per difetto; i grammi che avanzano uno ciascuno ai pasti con la parte decimale più
+//   grande, a parità al primo). Es. 15 g al 50/50 → 8 + 7.
+// - In ogni caso la somma dei pasti è SEMPRE il totale della ricetta.
 // - Integratori a capsule (o a pezzi): non si dividono; ogni capsula va in un pasto (di partenza alternate:
 //   1ª al primo pasto, 2ª al secondo, ...). La scelta si ricorda per cane e integratore.
 
@@ -25,6 +29,8 @@ export type MealsData = Record<string, DogMealPlan>;
 export const MEAL_COUNTS: MealCount[] = [1, 2, 3];
 export const FOOD_STEP_G = 5;
 export const SUPPLEMENT_STEP_G = 1;
+/** Sotto questa quantità giornaliera un alimento si divide tra i pasti al grammo invece che ai 5 g (30/11/2026). */
+export const SMALL_AMOUNT_G = 30;
 const EPS = 1e-6;
 
 export function equalPcts(count: MealCount): number[] {
@@ -120,6 +126,34 @@ export function splitAmount(total: number, pcts: number[], step: number): number
   return out;
 }
 
+/**
+ * Divide un totale tra i pasti al grammo intero, secondo le percentuali (metodo dei resti più grandi): ogni pasto
+ * riceve la sua parte per difetto; i grammi che avanzano vanno uno ciascuno ai pasti con la parte decimale più grande
+ * (a parità, al primo). Un eventuale avanzo sotto il grammo (totali con decimali) va sul pasto con la percentuale più
+ * alta. La somma è sempre il totale.
+ */
+export function splitGrams(total: number, pcts: number[]): number[] {
+  if (pcts.length <= 1) return [total];
+  const exact = pcts.map((p) => (total * p) / 100);
+  const out = exact.map((x) => Math.floor(x + EPS));
+  let left = Math.round((total - out.reduce((s, x) => s + x, 0)) * 1e6) / 1e6;
+  const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x + EPS) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (const { i } of order) {
+    if (left < 1 - EPS) break;
+    out[i] = (out[i] ?? 0) + 1;
+    left -= 1;
+  }
+  if (left > EPS) {
+    // avanzo sotto il grammo: al pasto più sotto la sua parte esatta (a parità, al primo)
+    let target = 0;
+    exact.forEach((x, i) => {
+      if (x - (out[i] ?? 0) > (exact[target] ?? 0) - (out[target] ?? 0) + EPS) target = i;
+    });
+    out[target] = Math.round(((out[target] ?? 0) + left) * 1e6) / 1e6;
+  }
+  return out;
+}
+
 export interface MealLine {
   key: string;
   amount: number;
@@ -157,8 +191,8 @@ export function splitRecipe(lines: { key: string; amount: number }[], catalog: C
       capsules.push({ key: l.key, total: l.amount, pieces, meals: where });
       continue;
     }
-    const step = item?.kind === 'supplement' ? SUPPLEMENT_STEP_G : FOOD_STEP_G;
-    splitAmount(l.amount, pcts, step).forEach((a, m) => meals[m]?.push({ key: l.key, amount: a, unit }));
+    const byGram = item?.kind === 'supplement' || l.amount < SMALL_AMOUNT_G;
+    (byGram ? splitGrams(l.amount, pcts) : splitAmount(l.amount, pcts, FOOD_STEP_G)).forEach((a, m) => meals[m]?.push({ key: l.key, amount: a, unit }));
   }
   return { count, pcts, meals, capsules };
 }

@@ -170,7 +170,7 @@ export function chosenMeals(selection: number[] | undefined, count: MealCount): 
 }
 
 /**
- * Righe di una ricetta per i soli pasti scelti: le quantità sono quelle della scheda «Pasti» (5 g, capsule nel
+ * Righe di una ricetta per i soli pasti scelti: le quantità sono quelle della scheda «Pasti» (5 g, al grammo sotto i 30 g, capsule nel
  * loro pasto). Con tutti i pasti scelti sono esattamente le righe della ricetta.
  */
 export function recipeLinesForMeals(recipe: Recipe, catalog: Catalog, plan: DogMealPlan, meals: number[]): { key: string; amount: number }[] {

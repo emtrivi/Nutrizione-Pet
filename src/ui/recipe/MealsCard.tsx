@@ -90,8 +90,8 @@ export function MealsCard({ dogId, dogName, lines }: { dogId: string; dogName: s
           </View>
           {valid ? (
             <Hint>
-              Somma 100%. {equal ? 'Pasti uguali.' : ''} Arrotondati ai 5 g (integratori in grammi a 1 g): il piccolo resto va sul pasto più grande,
-              così ogni ingrediente somma sempre al totale del giorno.
+              Somma 100%. {equal ? 'Pasti uguali.' : ''} Arrotondati ai 5 g; gli ingredienti sotto i 30 g al giorno e gli integratori in grammi
+              al grammo. Ogni ingrediente somma sempre al totale del giorno.
             </Hint>
           ) : (
             <Text style={{ color: colors.danger, fontSize: 14 }}>
