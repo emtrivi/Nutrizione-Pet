@@ -1,5 +1,5 @@
 {
-  "versione": "0.10.5",
-  "data": "2026-11-29",
-  "note": "Anteprima ingredienti: «Togli dalla dispensa» propone le quantità (modificabili) e alla conferma registra i consumi in dispensa (prima la confezione aperta, poi la partita più vecchia); un ingrediente che non basta non si toglie. Consumi correggibili dallo Storico. Niente diario né Spesa; calcoli dei nutrienti e dati invariati."
+  "versione": "0.10.6",
+  "data": "2026-12-04",
+  "note": "Pasti: gli ingredienti sotto i 30 g al giorno e gli integratori in grammi si dividono tra i pasti al grammo intero secondo le percentuali (es. 15 g al 50/50 → 8 + 7); dai 30 g in su resta ai 5 g. Totali, nutrienti, capsule e ricette invariati."
 }
